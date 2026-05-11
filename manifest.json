@@ -1,0 +1,21 @@
+{
+   "info": {
+      "name": "Perfomance Project",
+      "namespace": "perfomance_project",
+      "version": 3
+   },
+   "dependencies": [
+      "stonehearth",
+      "stonehearth_ace",
+      "debugtools"
+   ],
+   "default_locale": "en",
+   "server_init_script": "file(perfomance_project)",
+   "aliases": {},
+   "mixintos": {},
+   "overrides": {
+      "stonehearth/services/server/inventory/restock_director.lua": "file(services/server/inventory/restock_director.lua)"
+   },
+   "components": {},
+   "controllers": {}
+}
