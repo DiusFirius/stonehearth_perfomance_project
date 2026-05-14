@@ -11,48 +11,63 @@ end
 -- Override _eval_item_for_restocking with URI cache
 local _orig_eval = RestockDirector._eval_item_for_restocking
 function RestockDirector:_eval_item_for_restocking(item, is_primary, temp_failed)
-       if item:is_valid() then
-      local item_id = item:get_id()
+   if not item or not item:is_valid() then return end
 
-      if not self._failed_items[item_id] and not self._reconsidering_items[item_id] and not self._covered_items[item_id] and
-            stonehearth.ai:fast_call_filter_fn(self._is_restockable_predicate, item) then
-         -- Select the best storage for this item.
-         local item_quality = self._item_quality_cache[item_id]
-         local best_storage, best_storage_score, filter_fn
-         for _, storage_entry in pairs(self._storages_by_filter) do
-            if stonehearth.ai:fast_call_filter_fn(storage_entry.filter_fn, item) then
-               -- first check the storages that prioritize the quality of item this item is
-               local storages
-               if (item_quality and is_primary) or (not item_quality and not is_primary) then
-                  storages = storage_entry.high_quality_storages
-               else
-                  storages = storage_entry.storages
-               end
+   local item_id = item:get_id()
 
-               for _, storage in pairs(storages) do
-                  local storage_component = storage:get('stonehearth:storage')
-                  if storage_component and storage_component:can_reserve_space() then
-                     -- ACE: also check to make sure the item isn't currently stored in an input bin of equal or greater priority
-                     if self:_is_storage_higher_priority_for_item(item, storage_component) then
-                        if self:_are_reachable(item, storage) then
-                           local storage_score = self:_rate_storage_for_item(storage, storage_component, item, item_quality)
-                           if not best_storage or storage_score > best_storage_score then
-                              best_storage = storage
-                              best_storage_score = storage_score
-                              filter_fn = storage_entry.filter_fn
-                           end
-                        end
+   if self._failed_items[item_id] or self._reconsidering_items[item_id] or self._covered_items[item_id] then return end
+   if not stonehearth.ai:fast_call_filter_fn(self._is_restockable_predicate, item) then
+      return
+   end
+
+   local uri = item:get_uri()
+   local item_quality = self._item_quality_cache[item_id]
+   local best_storage, best_storage_score, filter_fn
+
+   for filter_key, storage_entry in pairs(self._storages_by_filter) do
+      local row = self._filter_uri_cache[filter_key]
+
+      if not row then
+         row = {}
+         self._filter_uri_cache[filter_key] = row
+      end
+      local matched = row[uri]
+      if matched == nil then
+         matched = stonehearth.ai:fast_call_filter_fn(storage_entry.filter_fn, item) and true or false
+         row[uri] = matched
+      end
+      
+      if matched then
+         -- first check the storages that prioritize the quality of item this item is
+         local storages
+         if (item_quality and is_primary) or (not item_quality and not is_primary) then
+            storages = storage_entry.high_quality_storages
+         else
+            storages = storage_entry.storages
+         end
+
+         for _, storage in pairs(storages) do
+            local storage_component = storage:get('stonehearth:storage')
+            if storage_component and storage_component:can_reserve_space() then
+               -- ACE: also check to make sure the item isn't currently stored in an input bin of equal or greater priority
+               if self:_is_storage_higher_priority_for_item(item, storage_component) then
+                  if self:_are_reachable(item, storage) then
+                     local storage_score = self:_rate_storage_for_item(storage, storage_component, item, item_quality)
+                     if not best_storage or storage_score > best_storage_score then
+                        best_storage = storage
+                        best_storage_score = storage_score
+                        filter_fn = storage_entry.filter_fn
                      end
                   end
                end
             end
          end
-         if best_storage then
-            return best_storage, filter_fn
-         else
-            temp_failed[item_id] = item
-         end
       end
+   end
+   if best_storage then
+      return best_storage, filter_fn
+   else
+      temp_failed[item_id] = item
    end
 end
 
