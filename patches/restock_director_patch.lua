@@ -1,11 +1,12 @@
 local RestockDirector = require 'stonehearth_ace.services.server.inventory.restock_director'
-local log = radiant.log.create_logger('performance_project')
+local log = radiant.log.create_logger('restock_director_patch')
 
 -- Add cache field to __init
 local _orig_init = RestockDirector.__init
 function RestockDirector:__init(inventory, allow_stored, storage_predicate)
     _orig_init(self, inventory, allow_stored, storage_predicate)
-    self.filter_uri_cache = {}
+    self._filter_uri_cache = {}
+    -- log:debug('RestockDirector patch init overriden')
 end
 
 -- Override _eval_item_for_restocking with URI cache
@@ -30,6 +31,7 @@ function RestockDirector:_eval_item_for_restocking(item, is_primary, temp_failed
       if not row then
          row = {}
          self._filter_uri_cache[filter_key] = row
+         -- log:debug('RestockDirector patch filter cache write triggered')
       end
       local matched = row[uri]
       if matched == nil then
@@ -85,6 +87,7 @@ function RestockDirector:_on_storage_removed(storage_id)
             if not next(entry.storages) and not next(entry.high_quality_storages) then
                self._storages_by_filter[filter_key] = nil
                self._filter_uri_cache[filter_key] = nil -- NEW: prune cache when filter has no storages
+               -- log:debug('RestockDirector patch filter cache pruned')
             end
          end
       end
